@@ -18,3 +18,4 @@ awx-go
 *.swo
 *.swp
 .idea/
+.DS_Store
