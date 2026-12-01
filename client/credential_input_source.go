@@ -15,7 +15,7 @@ type ListCredentialInputSourceResponse struct {
 	Results []*CredentialInputSource `json:"results"`
 }
 
-const credentialInputSourceAPIEndpoint = "/api/v2/credential_input_sources/"
+const credentialInputSourceAPIEndpoint = "/api/v2/credential_input_sources/" //nolint:gosec // G101: URL path, not a credential
 
 func (cs *CredentialInputSourceService) ListCredentialInputSources(params map[string]string) ([]*CredentialInputSource,
 	*ListCredentialInputSourceResponse,

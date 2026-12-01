@@ -51,7 +51,7 @@ func (s *NotificationTemplatesService) GetByID(id int, params map[string]string)
 
 // Create creates an awx notification_template.
 func (s *NotificationTemplatesService) Create(data map[string]interface{}, params map[string]string) (*NotificationTemplate, error) {
-	mandatoryFields = []string{"name", "organization", "notification_type"}
+	mandatoryFields := []string{fieldName, fieldOrganization, "notification_type"}
 	validate, status := ValidateParams(data, mandatoryFields)
 	if !status {
 		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
@@ -84,7 +84,7 @@ func (s *NotificationTemplatesService) Update(id int, data map[string]interface{
 	if err != nil {
 		return nil, err
 	}
-	resp, err := s.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := s.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}

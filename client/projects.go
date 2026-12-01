@@ -52,11 +52,11 @@ func (p *ProjectService) GetProjectByID(id int, params map[string]string) (*Proj
 
 // CreateProject creates an awx project.
 func (p *ProjectService) CreateProject(data map[string]interface{}, params map[string]string) (*Project, error) {
-	mandatoryFields = []string{"name", "organization", "scm_type"}
+	mandatoryFields := []string{fieldName, fieldOrganization, "scm_type"}
 	validate, status := ValidateParams(data, mandatoryFields)
 
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
 
@@ -65,8 +65,6 @@ func (p *ProjectService) CreateProject(data map[string]interface{}, params map[s
 	if err != nil {
 		return nil, err
 	}
-
-	// Add check if project exists and return proper error
 
 	resp, err := p.client.Requester.PostJSON(projectsAPIEndpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
@@ -88,7 +86,7 @@ func (p *ProjectService) UpdateProject(id int, data map[string]interface{}, para
 	if err != nil {
 		return nil, err
 	}
-	resp, err := p.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := p.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}

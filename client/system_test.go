@@ -69,8 +69,6 @@ func TestCredentialsService(t *testing.T) {
 		t.Skip("AWX credentials not provided (GOAWX_HOSTNAME, GOAWX_USERNAME, GOAWX_PASSWORD)")
 	}
 
-	const updatedName = "credential_x"
-
 	for _, tt := range credentialsServiceTestTable {
 		// Local copy per iteration: the shared table must stay untouched,
 		// otherwise -count=2 and additional rows break the expectations.

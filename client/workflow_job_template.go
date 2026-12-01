@@ -54,10 +54,10 @@ func (jt *WorkflowJobTemplateService) ListWorkflowJobTemplates(params map[string
 // CreateWorkflowJobTemplate creates a workflow job template
 func (jt *WorkflowJobTemplateService) CreateWorkflowJobTemplate(data map[string]interface{}, params map[string]string) (*WorkflowJobTemplate, error) {
 	result := new(WorkflowJobTemplate)
-	mandatoryFields = []string{"name"}
+	mandatoryFields := []string{fieldName}
 	validate, status := ValidateParams(data, mandatoryFields)
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
 	payload, err := json.Marshal(data)
@@ -112,6 +112,9 @@ func (jt *WorkflowJobTemplateService) DeleteWorkflowJobTemplate(id int) (*Workfl
 }
 
 // Launch a job with the workflow job template.
+//
+// AWX reports the new workflow job in JobLaunch.ID, not in JobLaunch.Job; use
+// JobLaunch.JobID to get the id regardless of the template type.
 func (jt *WorkflowJobTemplateService) Launch(id int, data map[string]interface{}, params map[string]string) (*JobLaunch, error) {
 	result := new(JobLaunch)
 	endpoint := fmt.Sprintf("%s%d/launch/", workflowJobTemplateAPIEndpoint, id)
@@ -134,17 +137,57 @@ func (jt *WorkflowJobTemplateService) Launch(id int, data map[string]interface{}
 
 const workflowJobTemplateLabelsAPIEndpoint = "/api/v2/workflow_job_templates/%d/labels/"
 
+// workflowJobTemplateLabelCheck is the deliberately minimal decode target used by
+// LaunchWithLabels. See jobTemplateLabelCheck for the rationale: the label check
+// only needs a single field, so it must not depend on the full response shape.
+type workflowJobTemplateLabelCheck struct {
+	AskLabelsOnLaunch *bool `json:"ask_labels_on_launch"`
+}
+
+// getAskLabelsOnLaunch returns ask_labels_on_launch of the given workflow job template.
+// Errors are wrapped, but keep the original error in the chain so callers can
+// still classify them via errors.As (e.g. *awx.DecodeError).
+func (jt *WorkflowJobTemplateService) getAskLabelsOnLaunch(id int) (bool, error) {
+	result := new(workflowJobTemplateLabelCheck)
+	endpoint := fmt.Sprintf("%s%d/", workflowJobTemplateAPIEndpoint, id)
+
+	resp, err := jt.client.Requester.GetJSON(endpoint, result, nil)
+	if err != nil {
+		return false, fmt.Errorf("awx: cannot read label capability of workflow job template %d: %w", id, err)
+	}
+
+	if err := CheckResponse(resp); err != nil {
+		return false, fmt.Errorf("awx: cannot read label capability of workflow job template %d: %w", id, err)
+	}
+
+	if result.AskLabelsOnLaunch == nil {
+		return false, fmt.Errorf("awx: workflow job template %d response does not contain ask_labels_on_launch", id)
+	}
+
+	return *result.AskLabelsOnLaunch, nil
+}
+
 // LaunchWithLabels launches a workflow job and applies the given labels.
 func (jt *WorkflowJobTemplateService) LaunchWithLabels(id int, data map[string]interface{}, labelIDs []int, params map[string]string) (*JobLaunch, error) {
 	if len(labelIDs) > 0 {
-		template, err := jt.GetWorkflowJobTemplateByID(id, nil)
+		askLabelsOnLaunch, err := jt.getAskLabelsOnLaunch(id)
 		if err != nil {
 			return nil, err
 		}
 
-		if err := EnsureLabelsAllowed(template.AskLabelsOnLaunch, labelIDs); err != nil {
+		if err := EnsureLabelsAllowed(askLabelsOnLaunch, labelIDs); err != nil {
 			return nil, err
 		}
+	}
+
+	return jt.Launch(id, LaunchDataWithLabels(data, labelIDs), params)
+}
+
+// LaunchWithLabelsVerified launches a workflow job with the given label IDs without
+// re-reading the template. Use it when the caller already knows ask_labels_on_launch.
+func (jt *WorkflowJobTemplateService) LaunchWithLabelsVerified(id int, data map[string]interface{}, labelIDs []int, askLabelsOnLaunch bool, params map[string]string) (*JobLaunch, error) {
+	if err := EnsureLabelsAllowed(askLabelsOnLaunch, labelIDs); err != nil {
+		return nil, err
 	}
 
 	return jt.Launch(id, LaunchDataWithLabels(data, labelIDs), params)

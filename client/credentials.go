@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"net/url"
 )
 
 type CredentialsService struct {
@@ -16,7 +15,7 @@ type ListCredentialsResponse struct {
 	Results []*Credential `json:"results"`
 }
 
-const credentialsAPIEndpoint = "/api/v2/credentials/"
+const credentialsAPIEndpoint = "/api/v2/credentials/" //nolint:gosec // G101: URL path, not a credential
 
 func (cs *CredentialsService) ListCredentials(params map[string]string) ([]*Credential, error) {
 	results, err := cs.getAllPages(credentialsAPIEndpoint, params)
@@ -27,43 +26,19 @@ func (cs *CredentialsService) ListCredentials(params map[string]string) ([]*Cred
 }
 
 func (cs *CredentialsService) getAllPages(firstURL string, params map[string]string) ([]*Credential, error) {
-	results := make([]*Credential, 0)
-	nextURL := firstURL
-	for {
-		nextURLParsed, err := url.Parse(nextURL)
+	return paginate(firstURL, params, func(path string, query map[string]string) ([]*Credential, interface{}, error) {
+		page := new(ListCredentialsResponse)
+		resp, err := cs.client.Requester.GetJSON(path, page, query)
 		if err != nil {
-			return nil, err
-		}
-
-		nextURLQueryParams := make(map[string]string)
-		for paramName, paramValues := range nextURLParsed.Query() {
-			if len(paramValues) > 0 {
-				nextURLQueryParams[paramName] = paramValues[0]
-			}
-		}
-
-		for paramName, paramValue := range params {
-			nextURLQueryParams[paramName] = paramValue
-		}
-
-		result := new(ListCredentialsResponse)
-		resp, err := cs.client.Requester.GetJSON(nextURLParsed.Path, result, nextURLQueryParams)
-		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		if err := CheckResponse(resp); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
-		results = append(results, result.Results...)
-
-		if result.Next == nil || result.Next.(string) == "" {
-			break
-		}
-		nextURL = result.Next.(string)
-	}
-	return results, nil
+		return page.Results, page.Next, nil
+	})
 }
 
 func (cs *CredentialsService) CreateCredentials(data map[string]interface{}, params map[string]string) (*Credential, error) {

@@ -41,11 +41,11 @@ func (u *UserService) ListUsers(params map[string]string) ([]*User, *ListUsersRe
 
 // CreateUser creates an awx User.
 func (u *UserService) CreateUser(data map[string]interface{}, params map[string]string) (*User, error) {
-	mandatoryFields = []string{"username", "password", "first_name", "last_name", "email"}
+	mandatoryFields := []string{"username", "password", "first_name", "last_name", "email"}
 	validate, status := ValidateParams(data, mandatoryFields)
 
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
 
@@ -54,8 +54,6 @@ func (u *UserService) CreateUser(data map[string]interface{}, params map[string]
 	if err != nil {
 		return nil, err
 	}
-
-	// Add check if User exists and return proper error
 
 	resp, err := u.client.Requester.PostJSON(usersAPIEndpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
@@ -78,7 +76,7 @@ func (u *UserService) UpdateUser(id int, data map[string]interface{}, params map
 		return nil, err
 	}
 
-	resp, err := u.client.Requester.PutJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := u.client.Requester.PutJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +144,7 @@ func (u *UserService) UpdateUserRoleEntitlement(id int, data map[string]interfac
 		return nil, err
 	}
 
-	resp, err := u.client.Requester.PostJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := u.client.Requester.PostJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}

@@ -90,6 +90,7 @@ type Related struct {
 	ProjectUpdate                string `json:"project_update"`
 	CreateSchedule               string `json:"create_schedule"`
 	Relaunch                     string `json:"relaunch"`
+	LastJob                      string `json:"last_job"`
 	AdminOfOrganizations         string `json:"admin_of_organizations"`
 	Organizations                string `json:"organizations"`
 	Roles                        string `json:"roles"`
@@ -105,12 +106,18 @@ type Related struct {
 	ExecutionEnvironments        string `json:"execution_environments"`
 }
 
-// InstanceGroupSummary represents the awx api instance group summary fields.
+// ExecutionEnvironmentSummary represents the awx api execution environment summary fields
 type ExecutionEnvironmentSummary struct {
 	ID          int    `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Image       string `json:"image"`
+}
+
+// SurveySummary is summary_fields.survey of a job template.
+type SurveySummary struct {
+	Title       string `json:"title"`
+	Description string `json:"description"`
 }
 
 // OrganizationSummary represents the awx api organization summary fields.
@@ -223,6 +230,8 @@ type Summary struct {
 	ExtraCredentials            []interface{}                `json:"extra_credentials"`
 	ProjectUpdate               *ProjectUpdate               `json:"project_update"`
 	ExecutionEnvironmentSummary *ExecutionEnvironmentSummary `json:"execution_environment"`
+	ResolvedEnvironment         *ExecutionEnvironmentSummary `json:"resolved_environment"`
+	Survey                      *SurveySummary               `json:"survey"`
 }
 
 // ProjectUpdate represents the awx api project update.
@@ -251,7 +260,7 @@ type Project struct {
 	ScmBranch             string    `json:"scm_branch"`
 	ScmClean              bool      `json:"scm_clean"`
 	ScmDeleteOnUpdate     bool      `json:"scm_delete_on_update"`
-	Credential            string    `json:"credential"`
+	Credential            *int      `json:"credential"`
 	Timeout               int       `json:"timeout"`
 	LastJobRun            time.Time `json:"last_job_run"`
 	LastJobFailed         bool      `json:"last_job_failed"`
@@ -311,10 +320,11 @@ type Credential struct {
 	CredentialTypeID int                    `json:"credential_type"`
 	Inputs           map[string]interface{} `json:"inputs"`
 	SummaryFields    *Summary               `json:"summary_fields"`
+	Cloud            bool                   `json:"cloud"`
 }
 
 type CredentialType struct {
-	ID          int         `json:"ID"`
+	ID          int         `json:"id"`
 	Name        string      `json:"name"`
 	Description string      `json:"description"`
 	Kind        string      `json:"kind"`
@@ -345,7 +355,7 @@ type InstanceGroup struct {
 	ID               int      `json:"id"`
 	Instances        []string `json:"instances"`
 	Capacity         int      `json:"capacity"`
-	CredentialId     int      `json:"credential_id"`
+	CredentialID     int      `json:"credential_id"`
 	Name             string   `json:"name"`
 	IsContainerGroup bool     `json:"is_container_group"`
 	PodSpecOverride  string   `json:"pod_spec_override"`
@@ -436,6 +446,7 @@ type JobTemplate struct {
 	ScmBranch                       string      `json:"scm_branch"`
 	Forks                           int         `json:"forks"`
 	Limit                           string      `json:"limit"`
+	JobSlicePinnedHosts             string      `json:"job_slice_pinned_hosts"`
 	Verbosity                       int         `json:"verbosity"`
 	ExtraVars                       string      `json:"extra_vars"`
 	JobTags                         string      `json:"job_tags"`
@@ -444,11 +455,12 @@ type JobTemplate struct {
 	StartAtTask                     string      `json:"start_at_task"`
 	Timeout                         int         `json:"timeout"`
 	UseFactCache                    bool        `json:"use_fact_cache"`
+	Organization                    int         `json:"organization"`
 	LastJobRun                      interface{} `json:"last_job_run"`
 	LastJobFailed                   bool        `json:"last_job_failed"`
 	NextJobRun                      interface{} `json:"next_job_run"`
 	Status                          string      `json:"status"`
-	ExecutionEnvironment            string      `json:"execution_environment"`
+	ExecutionEnvironment            *int64      `json:"execution_environment"`
 	HostConfigKey                   string      `json:"host_config_key"`
 	AskScmBranchOnLaunch            bool        `json:"ask_scm_branch_on_launch"`
 	AskDiffModeOnLaunch             bool        `json:"ask_diff_mode_on_launch"`
@@ -474,6 +486,9 @@ type JobTemplate struct {
 	JobSliceCount                   int         `json:"job_slice_count"`
 	Credential                      int         `json:"credential"`
 	VaultCredential                 interface{} `json:"vault_credential"`
+	WebhookService                  string      `json:"webhook_service"`
+	WebhookCredential               interface{} `json:"webhook_credential"`
+	PreventInstanceGroupFallback    bool        `json:"prevent_instance_group_fallback"`
 }
 
 // JobLaunch represents the awx api job launch.
@@ -535,6 +550,22 @@ type JobLaunch struct {
 	DiffMode                bool                   `json:"diff_mode"`
 	Credential              int                    `json:"credential"`
 	VaultCredential         interface{}            `json:"vault_credential"`
+}
+
+// JobID returns the id of the job created by the launch.
+//
+// AWX reports the id of a job template launch in Job, but the id of a workflow
+// job template launch in ID. JobID hides that difference from callers.
+func (jl *JobLaunch) JobID() int {
+	if jl == nil {
+		return 0
+	}
+
+	if jl.Job != 0 {
+		return jl.Job
+	}
+
+	return jl.ID
 }
 
 // Job represents the awx api job.
@@ -843,7 +874,7 @@ type InventorySource struct {
 	ID                    int         `json:"id"`
 	EnabledVar            string      `json:"enabled_var"`
 	EnabledValue          string      `json:"enabled_value"`
-	ExecutionEnvironment  int         `json:"execution_environment"`
+	ExecutionEnvironment  *int64      `json:"execution_environment"`
 	InstanceFilters       string      `json:"instance_filters"`
 	HostFilter            string      `json:"host_filter"`
 	Inventory             int         `json:"inventory"`
@@ -915,7 +946,7 @@ type WorkflowJobLaunch struct {
 	Modified            time.Time         `json:"modified"`
 	Name                string            `json:"name"`
 	Description         string            `json:"description"`
-	UnifiedJobTemplate  int               `json:"unified_job_templates"`
+	UnifiedJobTemplate  int               `json:"unified_job_template"`
 	LaunchType          string            `json:"launch_type"`
 	Status              string            `json:"status"`
 	Failed              bool              `json:"failed"`
@@ -954,7 +985,7 @@ type WorkflowJob struct {
 	Modified            time.Time         `json:"modified"`
 	Name                string            `json:"name"`
 	Description         string            `json:"description"`
-	UnifiedJobTemplate  int               `json:"unified_job_templates"`
+	UnifiedJobTemplate  int               `json:"unified_job_template"`
 	LaunchType          string            `json:"launch_type"`
 	Status              string            `json:"status"`
 	Failed              bool              `json:"failed"`
@@ -1052,7 +1083,7 @@ type NotificationTemplate struct {
 	ID                        int                    `json:"id"`
 	Name                      string                 `json:"name"`
 	Description               string                 `json:"description"`
-	Organization              string                 `json:"organization"`
+	Organization              int                    `json:"organization"`
 	NotificationType          string                 `json:"notification_type"`
 	NotificationConfiguration map[string]interface{} `json:"notification_configuration"`
 }

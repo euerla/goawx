@@ -1,6 +1,7 @@
 package awx
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -75,8 +76,12 @@ func (r *Requester) Do(ar *APIRequest, responseStruct interface{}, options ...in
 	if r.Authenticator == nil {
 		return nil, fmt.Errorf("no authenticator configured")
 	}
-	if r.Client == nil {
-		r.Client = http.DefaultClient
+
+	// Use a local copy instead of assigning to r.Client: writing to the shared
+	// Requester would race with concurrent requests on the same instance.
+	client := r.Client
+	if client == nil {
+		client = http.DefaultClient
 	}
 
 	if !strings.HasSuffix(ar.Endpoint, "/") && ar.Method != "POST" {
@@ -112,7 +117,7 @@ func (r *Requester) Do(ar *APIRequest, responseStruct interface{}, options ...in
 		req.Header.Add(k, ar.Headers.Get(k))
 	}
 
-	response, err := r.Client.Do(req)
+	response, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -142,10 +147,31 @@ func (r *Requester) ReadRawResponse(response *http.Response, responseStruct inte
 	if str, ok := responseStruct.(*string); ok {
 		*str = string(content)
 	} else {
-		return nil, fmt.Errorf("Could not cast responseStruct to *string")
+		return nil, fmt.Errorf("could not cast responseStruct to *string")
 	}
 
 	return response, nil
+}
+
+// DecodeError is returned when the body of a successful (2xx) response cannot be
+// decoded into the expected target type. It carries the status code and an
+// excerpt of the raw body, so callers can escalate the mismatch as a permanent
+// error instead of matching on strings.
+type DecodeError struct {
+	StatusCode int
+	Body       string
+	Err        error
+}
+
+// Error keeps the historical message prefix so existing string based checks
+// keep working.
+func (e *DecodeError) Error() string {
+	return fmt.Sprintf("could not decode response body: %v", e.Err)
+}
+
+// Unwrap exposes the underlying encoding/json error for errors.Is/errors.As.
+func (e *DecodeError) Unwrap() error {
+	return e.Err
 }
 
 // ReadJSONResponse reads the http raw response and decodes into json.
@@ -163,11 +189,40 @@ func (r *Requester) ReadJSONResponse(response *http.Response, responseStruct int
 		return response, nil
 	}
 
-	if err := json.NewDecoder(response.Body).Decode(responseStruct); err != nil && err != io.EOF {
-		return response, fmt.Errorf("could not decode response body: %w", err)
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return response, err
+	}
+
+	// Restore a fresh reader so callers can still inspect the payload, e.g. in
+	// tests or when the decode below fails.
+	response.Body = io.NopCloser(bytes.NewReader(body))
+
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 {
+		return response, nil
+	}
+
+	if err := json.Unmarshal(trimmed, responseStruct); err != nil {
+		return response, &DecodeError{
+			StatusCode: response.StatusCode,
+			Body:       bodyExcerpt(trimmed),
+			Err:        err,
+		}
 	}
 
 	return response, nil
+}
+
+// bodyExcerpt limits the raw payload kept in an error so log lines stay
+// readable even for large AWX responses.
+func bodyExcerpt(body []byte) string {
+	const maxExcerpt = 512
+	if len(body) <= maxExcerpt {
+		return string(body)
+	}
+
+	return string(body[:maxExcerpt]) + "..."
 }
 
 // Get performs http get request.

@@ -52,11 +52,11 @@ func (p *ExecutionEnvironmentsService) GetExecutionEnvironmentByID(id int, param
 
 // CreateExecutionEnvironment creates an awx ExecutionEnvironment.
 func (p *ExecutionEnvironmentsService) CreateExecutionEnvironment(data map[string]interface{}, params map[string]string) (*ExecutionEnvironment, error) {
-	mandatoryFields = []string{"name", "image"}
+	mandatoryFields := []string{fieldName, "image"}
 	validate, status := ValidateParams(data, mandatoryFields)
 
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
 
@@ -85,7 +85,7 @@ func (p *ExecutionEnvironmentsService) UpdateExecutionEnvironment(id int, data m
 	if err != nil {
 		return nil, err
 	}
-	resp, err := p.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := p.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}

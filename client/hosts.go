@@ -58,11 +58,11 @@ func (h *HostService) ListHosts(params map[string]string) ([]*Host, *ListHostsRe
 
 // CreateHost creates an awx Host.
 func (h *HostService) CreateHost(data map[string]interface{}, params map[string]string) (*Host, error) {
-	mandatoryFields = []string{"name", "inventory"}
+	mandatoryFields := []string{fieldName, fieldInventory}
 	validate, status := ValidateParams(data, mandatoryFields)
 
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
 
@@ -71,8 +71,6 @@ func (h *HostService) CreateHost(data map[string]interface{}, params map[string]
 	if err != nil {
 		return nil, err
 	}
-
-	// Add check if Host exists and return proper error
 
 	resp, err := h.client.Requester.PostJSON(hostsAPIEndpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
@@ -94,7 +92,7 @@ func (h *HostService) UpdateHost(id int, data map[string]interface{}, params map
 	if err != nil {
 		return nil, err
 	}
-	resp, err := h.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := h.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}
@@ -110,18 +108,19 @@ func (h *HostService) UpdateHost(id int, data map[string]interface{}, params map
 func (h *HostService) AssociateGroup(id int, data map[string]interface{}, params map[string]string) (*Host, error) {
 	result := new(Host)
 	endpoint := fmt.Sprintf("%s%d/groups/", hostsAPIEndpoint, id)
-	data["associate"] = true
-	mandatoryFields = []string{"id"}
-	validate, status := ValidateParams(data, mandatoryFields)
+
+	payloadData := withField(data, fieldAssociate)
+	validate, status := ValidateParams(payloadData, []string{fieldID})
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
-	payload, err := json.Marshal(data)
+
+	payload, err := json.Marshal(payloadData)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := h.client.Requester.PostJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := h.client.Requester.PostJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}
@@ -137,18 +136,19 @@ func (h *HostService) AssociateGroup(id int, data map[string]interface{}, params
 func (h *HostService) DisAssociateGroup(id int, data map[string]interface{}, params map[string]string) (*Host, error) {
 	result := new(Host)
 	endpoint := fmt.Sprintf("%s%d/groups/", hostsAPIEndpoint, id)
-	data["disassociate"] = true
-	mandatoryFields = []string{"id"}
-	validate, status := ValidateParams(data, mandatoryFields)
+
+	payloadData := withField(data, fieldDisassociate)
+	validate, status := ValidateParams(payloadData, []string{fieldID})
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
-	payload, err := json.Marshal(data)
+
+	payload, err := json.Marshal(payloadData)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := h.client.Requester.PostJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := h.client.Requester.PostJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}

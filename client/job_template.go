@@ -80,19 +80,65 @@ func (jt *JobTemplateService) Launch(id int, data map[string]interface{}, params
 
 const jobTemplateLabelsAPIEndpoint = "/api/v2/job_templates/%d/labels/"
 
+// jobTemplateLabelCheck is the deliberately minimal decode target used by
+// LaunchWithLabels. The label pre-check only needs a single field, so decoding
+// the full JobTemplate here is unnecessary and makes every launch fail as soon
+// as AWX changes the type of an unrelated field (e.g. execution_environment
+// becoming a numeric FK id instead of a string).
+type jobTemplateLabelCheck struct {
+	AskLabelsOnLaunch *bool `json:"ask_labels_on_launch"`
+}
+
+// getAskLabelsOnLaunch returns ask_labels_on_launch of the given job template.
+// Errors are wrapped, but keep the original error in the chain so callers can
+// still classify them via errors.As (e.g. *awx.DecodeError).
+func (jt *JobTemplateService) getAskLabelsOnLaunch(id int) (bool, error) {
+	result := new(jobTemplateLabelCheck)
+	endpoint := fmt.Sprintf("%s%d/", jobTemplateAPIEndpoint, id)
+
+	resp, err := jt.client.Requester.GetJSON(endpoint, result, nil)
+	if err != nil {
+		return false, fmt.Errorf("awx: cannot read label capability of job template %d: %w", id, err)
+	}
+
+	if err := CheckResponse(resp); err != nil {
+		return false, fmt.Errorf("awx: cannot read label capability of job template %d: %w", id, err)
+	}
+
+	// AWX always sends the field on job template detail. If it is missing the
+	// response is not trustworthy enough to allow or deny labels silently.
+	if result.AskLabelsOnLaunch == nil {
+		return false, fmt.Errorf("awx: job template %d response does not contain ask_labels_on_launch", id)
+	}
+
+	return *result.AskLabelsOnLaunch, nil
+}
+
 // LaunchWithLabels launches a job template and applies the given label IDs to the launch data.
 // If label IDs are provided, it verifies that labels are allowed on launch for the template.
 // It returns the launched job details or an error.
 func (jt *JobTemplateService) LaunchWithLabels(id int, data map[string]interface{}, labelIDs []int, params map[string]string) (*JobLaunch, error) {
 	if len(labelIDs) > 0 {
-		template, err := jt.GetJobTemplateByID(id, nil)
+		askLabelsOnLaunch, err := jt.getAskLabelsOnLaunch(id)
 		if err != nil {
 			return nil, err
 		}
 
-		if err := EnsureLabelsAllowed(template.AskLabelsOnLaunch, labelIDs); err != nil {
+		if err := EnsureLabelsAllowed(askLabelsOnLaunch, labelIDs); err != nil {
 			return nil, err
 		}
+	}
+
+	return jt.Launch(id, LaunchDataWithLabels(data, labelIDs), params)
+}
+
+// LaunchWithLabelsVerified launches a job template with the given label IDs without
+// re-reading the template. Use it when the caller already knows ask_labels_on_launch,
+// e.g. because the template was fetched while building the launch request. This keeps
+// the launch path free of any additional decode dependency.
+func (jt *JobTemplateService) LaunchWithLabelsVerified(id int, data map[string]interface{}, labelIDs []int, askLabelsOnLaunch bool, params map[string]string) (*JobLaunch, error) {
+	if err := EnsureLabelsAllowed(askLabelsOnLaunch, labelIDs); err != nil {
+		return nil, err
 	}
 
 	return jt.Launch(id, LaunchDataWithLabels(data, labelIDs), params)
@@ -131,10 +177,10 @@ func (jt *JobTemplateService) ListLabelsForJobTemplate(id int, params map[string
 // CreateJobTemplate creates a job template
 func (jt *JobTemplateService) CreateJobTemplate(data map[string]interface{}, params map[string]string) (*JobTemplate, error) {
 	result := new(JobTemplate)
-	mandatoryFields = []string{"name", "job_type", "inventory", "project"}
+	mandatoryFields := []string{fieldName, "job_type", fieldInventory, "project"}
 	validate, status := ValidateParams(data, mandatoryFields)
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
 	payload, err := json.Marshal(data)
@@ -192,18 +238,19 @@ func (jt *JobTemplateService) DeleteJobTemplate(id int) (*JobTemplate, error) {
 func (jt *JobTemplateService) DisAssociateCredentials(id int, data map[string]interface{}, params map[string]string) (*JobTemplate, error) {
 	result := new(JobTemplate)
 	endpoint := fmt.Sprintf("%s%d/credentials/", jobTemplateAPIEndpoint, id)
-	data["disassociate"] = true
-	mandatoryFields = []string{"id"}
-	validate, status := ValidateParams(data, mandatoryFields)
+
+	payloadData := withField(data, fieldDisassociate)
+	validate, status := ValidateParams(payloadData, []string{fieldID})
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
-	payload, err := json.Marshal(data)
+
+	payload, err := json.Marshal(payloadData)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := jt.client.Requester.PostJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := jt.client.Requester.PostJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}
@@ -218,20 +265,20 @@ func (jt *JobTemplateService) DisAssociateCredentials(id int, data map[string]in
 // AssociateCredentials  adding credentials to JobTemplate.
 func (jt *JobTemplateService) AssociateCredentials(id int, data map[string]interface{}, params map[string]string) (*JobTemplate, error) {
 	result := new(JobTemplate)
-
 	endpoint := fmt.Sprintf("%s%d/credentials/", jobTemplateAPIEndpoint, id)
-	data["associate"] = true
-	mandatoryFields = []string{"id"}
-	validate, status := ValidateParams(data, mandatoryFields)
+
+	payloadData := withField(data, fieldAssociate)
+	validate, status := ValidateParams(payloadData, []string{fieldID})
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
-	payload, err := json.Marshal(data)
+
+	payload, err := json.Marshal(payloadData)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := jt.client.Requester.PostJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := jt.client.Requester.PostJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}

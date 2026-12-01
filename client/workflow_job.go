@@ -114,34 +114,19 @@ func (j *WorkflowJobService) ListWorkflowJobs(params map[string]string) ([]*Work
 
 // ListAllWorkflowJobs shows a list of workflow jobs and follows the pagination.
 func (j *WorkflowJobService) ListAllWorkflowJobs(params map[string]string) ([]*WorkflowJob, error) {
-	return fetchAllWorkflowJobPages(j.client, WorkflowJobAPIEndpoint, params)
-}
-
-// fetchAllWorkflowJobPages retrieves all workflow jobs by fetching firstPath and following next-page links.
-// It uses params for the initial query and returns the accumulated jobs or the first request or response error.
-func fetchAllWorkflowJobPages(client *Client, firstPath string, params map[string]string) ([]*WorkflowJob, error) {
-	results := make([]*WorkflowJob, 0)
-
-	path, query := firstPath, params
-	for {
+	return paginate(WorkflowJobAPIEndpoint, params, func(path string, query map[string]string) ([]*WorkflowJob, interface{}, error) {
 		page := new(ListWorkflowJobsResponse)
-		resp, err := client.Requester.GetJSON(path, page, query)
+		resp, err := j.client.Requester.GetJSON(path, page, query)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		if err := CheckResponse(resp); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
-		results = append(results, page.Results...)
-
-		nextPath, nextQuery, ok := nextPageFrom(page.Next)
-		if !ok {
-			return results, nil
-		}
-		path, query = nextPath, nextQuery
-	}
+		return page.Results, page.Next, nil
+	})
 }
 
 // ListWorkflowJobsByLabel lists workflow jobs tagged with the given label id.

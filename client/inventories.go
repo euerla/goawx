@@ -52,11 +52,11 @@ func (i *InventoriesService) ListInventories(params map[string]string) ([]*Inven
 
 // CreateInventory creates an awx inventory.
 func (i *InventoriesService) CreateInventory(data map[string]interface{}, params map[string]string) (*Inventory, error) {
-	mandatoryFields = []string{"name", "organization"}
+	mandatoryFields := []string{fieldName, fieldOrganization}
 	validate, status := ValidateParams(data, mandatoryFields)
 
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
 
@@ -65,8 +65,6 @@ func (i *InventoriesService) CreateInventory(data map[string]interface{}, params
 	if err != nil {
 		return nil, err
 	}
-
-	// Add check if inventory exists and return proper error
 
 	resp, err := i.client.Requester.PostJSON(inventoriesAPIEndpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
@@ -88,7 +86,7 @@ func (i *InventoriesService) UpdateInventory(id int, data map[string]interface{}
 	if err != nil {
 		return nil, err
 	}
-	resp, err := i.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := i.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}

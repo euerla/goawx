@@ -160,34 +160,19 @@ func (j *JobService) ListJobs(params map[string]string) ([]*Job, *ListJobsRespon
 // ListAllJobs retrieves all jobs across every result page matching the provided query parameters.
 // It returns the combined job list, or an error if fetching any page fails.
 func (j *JobService) ListAllJobs(params map[string]string) ([]*Job, error) {
-	return fetchAllJobPages(j.client, jobAPIEndpoint, params)
-}
-
-// fetchAllJobPages retrieves all job pages from firstPath with params, following pagination until no next page.
-// It returns the accumulated jobs or the first request or response error encountered.
-func fetchAllJobPages(client *Client, firstPath string, params map[string]string) ([]*Job, error) {
-	results := make([]*Job, 0)
-
-	path, query := firstPath, params
-	for {
+	return paginate(jobAPIEndpoint, params, func(path string, query map[string]string) ([]*Job, interface{}, error) {
 		page := new(ListJobsResponse)
-		resp, err := client.Requester.GetJSON(path, page, query)
+		resp, err := j.client.Requester.GetJSON(path, page, query)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		if err := CheckResponse(resp); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
-		results = append(results, page.Results...)
-
-		nextPath, nextQuery, ok := nextPageFrom(page.Next)
-		if !ok {
-			return results, nil
-		}
-		path, query = nextPath, nextQuery
-	}
+		return page.Results, page.Next, nil
+	})
 }
 
 // ListJobsByLabel returns jobs filtered by the specified label ID using the provided query parameters.

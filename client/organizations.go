@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"net/url"
 )
 
 // OrganizationsService implements awx organizations apis.
@@ -47,11 +46,11 @@ func (p *OrganizationsService) GetOrganizationsByID(id int, params map[string]st
 
 // CreateOrganization creates an awx Organization.
 func (p *OrganizationsService) CreateOrganization(data map[string]interface{}, params map[string]string) (*Organization, error) {
-	mandatoryFields = []string{"name"}
+	mandatoryFields := []string{fieldName}
 	validate, status := ValidateParams(data, mandatoryFields)
 
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
 
@@ -80,7 +79,7 @@ func (p *OrganizationsService) UpdateOrganization(id int, data map[string]interf
 	if err != nil {
 		return nil, err
 	}
-	resp, err := p.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := p.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}
@@ -132,20 +131,20 @@ func (p *OrganizationsService) AssociateInstanceGroups(id int, data map[string]i
 // Associate associate an element to Organization.
 func (p *OrganizationsService) associate(id int, typ string, data map[string]interface{}, params map[string]string) (*Organization, error) {
 	result := new(Organization)
-
 	endpoint := fmt.Sprintf("%s%d/%s/", organizationsAPIEndpoint, id, typ)
-	data["associate"] = true
-	mandatoryFields = []string{"id"}
-	validate, status := ValidateParams(data, mandatoryFields)
+
+	payloadData := withField(data, fieldAssociate)
+	validate, status := ValidateParams(payloadData, []string{fieldID})
 	if !status {
 		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
-	payload, err := json.Marshal(data)
+
+	payload, err := json.Marshal(payloadData)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := p.client.Requester.PostJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := p.client.Requester.PostJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}
@@ -161,18 +160,19 @@ func (p *OrganizationsService) associate(id int, typ string, data map[string]int
 func (p *OrganizationsService) disAssociate(id int, typ string, data map[string]interface{}, params map[string]string) (*Organization, error) {
 	result := new(Organization)
 	endpoint := fmt.Sprintf("%s%d/%s/", organizationsAPIEndpoint, id, typ)
-	data["disassociate"] = true
-	mandatoryFields = []string{"id", "disassociate"}
-	validate, status := ValidateParams(data, mandatoryFields)
+
+	payloadData := withField(data, fieldDisassociate)
+	validate, status := ValidateParams(payloadData, []string{fieldID, fieldDisassociate})
 	if !status {
 		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
-	payload, err := json.Marshal(data)
+
+	payload, err := json.Marshal(payloadData)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := p.client.Requester.PostJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := p.client.Requester.PostJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}
@@ -184,44 +184,19 @@ func (p *OrganizationsService) disAssociate(id int, typ string, data map[string]
 	return result, nil
 }
 
-// Must be replaced by a generic function
-// But upgrade to version go 1.18 before
+// getAllPages follows the pagination of the organizations list endpoint.
 func (p *OrganizationsService) getAllPages(firstURL string, params map[string]string) ([]*Organization, error) {
-	results := make([]*Organization, 0)
-	nextURL := firstURL
-	for {
-		nextURLParsed, err := url.Parse(nextURL)
+	return paginate(firstURL, params, func(path string, query map[string]string) ([]*Organization, interface{}, error) {
+		page := new(ListOrganizationsResponse)
+		resp, err := p.client.Requester.GetJSON(path, page, query)
 		if err != nil {
-			return nil, err
-		}
-
-		nextURLQueryParams := make(map[string]string)
-		for paramName, paramValues := range nextURLParsed.Query() {
-			if len(paramValues) > 0 {
-				nextURLQueryParams[paramName] = paramValues[0]
-			}
-		}
-
-		for paramName, paramValue := range params {
-			nextURLQueryParams[paramName] = paramValue
-		}
-
-		result := new(ListOrganizationsResponse)
-		resp, err := p.client.Requester.GetJSON(nextURLParsed.Path, result, nextURLQueryParams)
-		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		if err := CheckResponse(resp); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
-		results = append(results, result.Results...)
-
-		if result.Next == nil || result.Next.(string) == "" {
-			break
-		}
-		nextURL = result.Next.(string)
-	}
-	return results, nil
+		return page.Results, page.Next, nil
+	})
 }

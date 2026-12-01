@@ -5,12 +5,12 @@ AWX (Ansible Tower) SDK for the Go programming language.
 Please consider this code as beta right now. It could break, but I'll try my best to keep breaking changes out of the
 `master` branch. I'm working on my system tests for all endpoints.
 
-This SDK has been developed against AWX `14.0.0`.
+This SDK has been developed against AWX `14.0.0`. Execution environment support requires AWX `18.0.0` or later.
 
 ## Installing
 
 ```
-go get -u github.com/denouche/goawx
+go get -u github.com/euerla/goawx
 ```
 
 ## Example
@@ -20,7 +20,7 @@ We can simply import `goawx` and call its services, such as the PingService:
 ```
 import (
     "log"
-    "github.com/denouche/goawx/client"
+    "github.com/euerla/goawx/client"
 )
 
 func main() {
@@ -37,18 +37,18 @@ func main() {
 }
 ```
 
-More examples can be found at [here](https://github.com/denouche/goawx/tree/master/examples).
+More examples can be found at [here](https://github.com/euerla/goawx/tree/master/examples).
 
 ## Roadmap
 
-goawx is still in development, and its roadmap could be found at [here](https://github.com/denouche/goawx/blob/master/ROADMAP.md).
+goawx is still in development, and its roadmap could be found at [here](https://github.com/euerla/goawx/blob/master/ROADMAP.md).
 
 ## Contribute
 
 There are many ways to contribute to awx-go.
 
-* Submit bugs via [Github issues](https://github.com/denouche/goawx/issues);
-* Submit a [pull request](https://github.com/denouche/goawx/pulls) for fixes or features;
+* Submit bugs via [Github issues](https://github.com/euerla/goawx/issues);
+* Submit a [pull request](https://github.com/euerla/goawx/pulls) for fixes or features;
 
 ### Local Run
 
@@ -56,4 +56,5 @@ Using [nektos/act](https://github.com/nektos/act) for start the GitHub Workflow 
 
 ```sh
 act -j build -P ubuntu-latest=nektos/act-environments-ubuntu:18.0
+```
 ```

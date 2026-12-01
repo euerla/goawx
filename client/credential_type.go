@@ -15,7 +15,7 @@ type ListCredentialTypeResponse struct {
 	Results []*CredentialType `json:"results"`
 }
 
-const credentialTypesAPIEndpoint = "/api/v2/credential_types/"
+const credentialTypesAPIEndpoint = "/api/v2/credential_types/" //nolint:gosec // G101: URL path, not a credential
 
 func (cs *CredentialTypeService) ListCredentialTypes(params map[string]string) ([]*CredentialType,
 	*ListCredentialTypeResponse, error,

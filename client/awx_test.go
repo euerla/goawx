@@ -32,7 +32,12 @@ func TestCheckResponseStatusBoundaries(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		err := CheckResponse(newResponse(tt.status, "", ""))
+		resp := newResponse(tt.status, "", "")
+		err := CheckResponse(resp)
+		// CheckResponse only closes the body of error responses; the test double
+		// is a NopCloser, but closing it keeps the ownership explicit.
+		_ = resp.Body.Close()
+
 		if gotErr := err != nil; gotErr != tt.wantErr {
 			t.Errorf("status %d: err = %v, wantErr %v", tt.status, err, tt.wantErr)
 		}
@@ -51,6 +56,8 @@ func TestCheckResponseErrorFields(t *testing.T) {
 	resp := newResponse(404, "404 Not Found", "  "+rawBody+"\n")
 
 	err := CheckResponse(resp)
+	_ = resp.Body.Close()
+
 	var awxErr *AWXError
 	if !errors.As(err, &awxErr) {
 		t.Fatalf("expected *AWXError, got %T", err)
@@ -70,7 +77,10 @@ func TestCheckResponseErrorFields(t *testing.T) {
 }
 
 func TestCheckResponseEmptyBodyHasNoColon(t *testing.T) {
-	err := CheckResponse(newResponse(404, "404 Not Found", "   "))
+	resp := newResponse(404, "404 Not Found", "   ")
+	err := CheckResponse(resp)
+	_ = resp.Body.Close()
+
 	if err == nil {
 		t.Fatal("expected error")
 	}

@@ -52,11 +52,11 @@ func (p *InstanceGroupsService) GetInstanceGroupByID(id int, params map[string]s
 
 // CreateInstanceGroup creates an awx InstanceGroup.
 func (p *InstanceGroupsService) CreateInstanceGroup(data map[string]interface{}, params map[string]string) (*InstanceGroup, error) {
-	mandatoryFields = []string{"name"}
+	mandatoryFields := []string{fieldName}
 	validate, status := ValidateParams(data, mandatoryFields)
 
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
 
@@ -85,7 +85,7 @@ func (p *InstanceGroupsService) UpdateInstanceGroup(id int, data map[string]inte
 	if err != nil {
 		return nil, err
 	}
-	resp, err := p.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := p.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}

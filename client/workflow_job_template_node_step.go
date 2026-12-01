@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"log"
 )
 
 // WorkflowJobTemplateNodeStepService implements awx job template nodes apis.
@@ -35,10 +34,10 @@ func fetchWorkflowJobTemplateNode(client *Client, params map[string]string, work
 
 func createWorkflowJobTemplateNode(client *Client, data map[string]interface{}, params map[string]string, workflowJobTemplateNodesActionEndpoint string) (*WorkflowJobTemplateNode, error) {
 	result := new(WorkflowJobTemplateNode)
-	mandatoryFields = []string{"unified_job_template", "identifier"}
+	mandatoryFields := []string{fieldUnifiedJobTemplate, "identifier"}
 	validate, status := ValidateParams(data, mandatoryFields)
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
 	payload, err := json.Marshal(data)
@@ -52,7 +51,7 @@ func createWorkflowJobTemplateNode(client *Client, data map[string]interface{}, 
 	if err := CheckResponse(resp); err != nil {
 		return nil, err
 	}
-	log.Printf("Created ID %v", result.ID)
+
 	return result, nil
 }
 

@@ -17,11 +17,9 @@ func (s *WorkflowJobTemplateNotificationTemplatesService) associateWorkflowJobTe
 	result := new(NotificationTemplate)
 
 	data := map[string]interface{}{
-		"id": notificationTemplateID,
+		fieldID: notificationTemplateID,
 	}
-
-	mandatoryFields = []string{"id"}
-	validate, status := ValidateParams(data, mandatoryFields)
+	validate, status := ValidateParams(data, []string{fieldID})
 	if !status {
 		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
@@ -69,11 +67,10 @@ func (s *WorkflowJobTemplateNotificationTemplatesService) disassociateWorkflowJo
 	result := new(NotificationTemplate)
 
 	data := map[string]interface{}{
-		"id":           notificationTemplateID,
-		"disassociate": true,
+		fieldID:           notificationTemplateID,
+		fieldDisassociate: true,
 	}
-	mandatoryFields = []string{"id"}
-	validate, status := ValidateParams(data, mandatoryFields)
+	validate, status := ValidateParams(data, []string{fieldID})
 	if !status {
 		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err

@@ -36,7 +36,11 @@ func TestCheckResponseSeesBody(t *testing.T) {
 func TestDoWithoutAuthenticator(t *testing.T) {
 	r := &Requester{Base: "http://127.0.0.1:1", Client: http.DefaultClient}
 
-	if _, err := r.Do(NewAPIRequest(http.MethodGet, "/api/v2/ping/", nil), new(Ping)); err == nil {
+	resp, err := r.Do(NewAPIRequest(http.MethodGet, "/api/v2/ping/", nil), new(Ping))
+	if err == nil {
+		// Do must not reach the wire without an authenticator; if it ever does,
+		// release the body before failing the test.
+		_ = resp.Body.Close()
 		t.Fatal("expected error for missing authenticator")
 	}
 }
@@ -93,6 +97,11 @@ func newTestRequester(srv *httptest.Server, auth Authenticator) *Requester {
 	return &Requester{Base: srv.URL, Authenticator: auth, Client: srv.Client()}
 }
 
+const (
+	jobsEndpoint        = "/api/v2/jobs"
+	jobsEndpointSlashed = "/api/v2/jobs/"
+)
+
 func TestDoTrailingSlash(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -100,10 +109,10 @@ func TestDoTrailingSlash(t *testing.T) {
 		endpoint string
 		wantPath string
 	}{
-		{"GET ohne Slash", http.MethodGet, "/api/v2/jobs", "/api/v2/jobs/"},
-		{"GET mit Slash", http.MethodGet, "/api/v2/jobs/", "/api/v2/jobs/"},
-		{"POST ohne Slash", http.MethodPost, "/api/v2/jobs", "/api/v2/jobs"},
-		{"POST mit Slash", http.MethodPost, "/api/v2/jobs/", "/api/v2/jobs/"},
+		{"GET ohne Slash", http.MethodGet, jobsEndpoint, jobsEndpointSlashed},
+		{"GET mit Slash", http.MethodGet, jobsEndpointSlashed, jobsEndpointSlashed},
+		{"POST ohne Slash", http.MethodPost, jobsEndpoint, jobsEndpoint},
+		{"POST mit Slash", http.MethodPost, jobsEndpointSlashed, jobsEndpointSlashed},
 	}
 
 	for _, tt := range tests {
@@ -247,8 +256,6 @@ func TestDoDecodes2xxJSON(t *testing.T) {
 	}
 }
 
-// TestDoRejectsInvalidJSON prüft, dass ein kaputter Body nicht mehr still
-// verschluckt wird (genau der Fall mit dem Mockoon-Mock).
 func TestDoRejectsInvalidJSON(t *testing.T) {
 	var rec recordedRequest
 	srv := newRecordingServer(t, http.StatusOK, `{"name": ,}`, &rec)
@@ -261,6 +268,17 @@ func TestDoRejectsInvalidJSON(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "could not decode response body") {
 		t.Errorf("error = %v", err)
+	}
+
+	var decodeErr *DecodeError
+	if !errors.As(err, &decodeErr) {
+		t.Fatalf("expected *DecodeError, got %T", err)
+	}
+	if decodeErr.StatusCode != http.StatusOK {
+		t.Errorf("StatusCode = %d, want 200", decodeErr.StatusCode)
+	}
+	if !strings.Contains(decodeErr.Body, `"name"`) {
+		t.Errorf("Body = %q, want raw payload excerpt", decodeErr.Body)
 	}
 }
 

@@ -34,32 +34,19 @@ func (i *InstancesService) ListInstances(params map[string]string) ([]*Instance,
 
 // ListAllInstances shows a list of awx instances and follows the pagination.
 func (i *InstancesService) ListAllInstances(params map[string]string) ([]*Instance, error) {
-	return fetchAllInstancePages(i.client, instancesAPIEndpoint, params)
-}
-
-func fetchAllInstancePages(client *Client, firstPath string, params map[string]string) ([]*Instance, error) {
-	results := make([]*Instance, 0)
-
-	path, query := firstPath, params
-	for {
+	return paginate(instancesAPIEndpoint, params, func(path string, query map[string]string) ([]*Instance, interface{}, error) {
 		page := new(ListInstancesResponse)
-		resp, err := client.Requester.GetJSON(path, page, query)
+		resp, err := i.client.Requester.GetJSON(path, page, query)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		if err := CheckResponse(resp); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
-		results = append(results, page.Results...)
-
-		nextPath, nextQuery, ok := nextPageFrom(page.Next)
-		if !ok {
-			return results, nil
-		}
-		path, query = nextPath, nextQuery
-	}
+		return page.Results, page.Next, nil
+	})
 }
 
 // GetInstanceByID shows the details of an instance.

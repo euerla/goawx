@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"net/url"
 )
 
 // TeamService implements awx teams apis.
@@ -65,8 +64,30 @@ func (t *TeamService) ListTeamRoleEntitlements(id int, params map[string]string)
 }
 
 func (t *TeamService) GetTeamObjectRoles(id int, params map[string]string, pagination *PaginationRequest) ([]*ApplyRole, *ListTeamRolesResponse, error) {
-	result := new(ListTeamRolesResponse)
 	endpoint := fmt.Sprintf("%s%d/object_roles/", teamsAPIEndpoint, id)
+
+	if allPagesRequested(pagination) {
+		roles, err := paginate(endpoint, params, func(path string, query map[string]string) ([]*ApplyRole, interface{}, error) {
+			page := new(ListTeamRolesResponse)
+			resp, err := t.client.Requester.GetJSON(path, page, query)
+			if err != nil {
+				return nil, nil, err
+			}
+
+			if err := CheckResponse(resp); err != nil {
+				return nil, nil, err
+			}
+
+			return page.Results, page.Next, nil
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+
+		return roles, nil, nil
+	}
+
+	result := new(ListTeamRolesResponse)
 	resp, err := t.client.Requester.GetJSON(endpoint, result, params)
 	if err != nil {
 		return nil, result, err
@@ -80,60 +101,64 @@ func (t *TeamService) GetTeamObjectRoles(id int, params map[string]string, pagin
 
 func (t *TeamService) GetTeamUsers(id int, params map[string]string, pagination *PaginationRequest) ([]*User, *ListTeamUsersResponse, error) {
 	endpoint := fmt.Sprintf("%s%d/users/", teamsAPIEndpoint, id)
-	if *pagination.AllPages {
+
+	if allPagesRequested(pagination) {
 		users, err := t.getAllTeamUsersPages(endpoint, params)
 		if err != nil {
 			return nil, nil, err
 		}
 		return users, nil, nil
-	} else {
-		result := new(ListTeamUsersResponse)
-		resp, err := t.client.Requester.GetJSON(endpoint, result, params)
-		if err != nil {
-			return nil, result, err
-		}
-
-		if err := CheckResponse(resp); err != nil {
-			return nil, result, err
-		}
-		return result.Results, result, nil
 	}
+
+	result := new(ListTeamUsersResponse)
+	resp, err := t.client.Requester.GetJSON(endpoint, result, params)
+	if err != nil {
+		return nil, result, err
+	}
+
+	if err := CheckResponse(resp); err != nil {
+		return nil, result, err
+	}
+
+	return result.Results, result, nil
 }
 
 func (t *TeamService) GetTeamAccessList(id int, params map[string]string, pagination *PaginationRequest) ([]*User, *ListTeamUsersResponse, error) {
 	endpoint := fmt.Sprintf("%s%d/access_list/", teamsAPIEndpoint, id)
-	if *pagination.AllPages {
+
+	if allPagesRequested(pagination) {
 		users, err := t.getAllTeamUsersPages(endpoint, params)
 		if err != nil {
 			return nil, nil, err
 		}
 		return users, nil, nil
-	} else {
-		result := new(ListTeamUsersResponse)
-		resp, err := t.client.Requester.GetJSON(endpoint, result, params)
-		if err != nil {
-			return nil, result, err
-		}
-
-		if err := CheckResponse(resp); err != nil {
-			return nil, result, err
-		}
-		return result.Results, result, nil
 	}
+
+	result := new(ListTeamUsersResponse)
+	resp, err := t.client.Requester.GetJSON(endpoint, result, params)
+	if err != nil {
+		return nil, result, err
+	}
+
+	if err := CheckResponse(resp); err != nil {
+		return nil, result, err
+	}
+
+	return result.Results, result, nil
 }
 
 // AddTeamUser will add the user as member in destination team
 func (t *TeamService) AddTeamUser(id int, data map[string]interface{}) error {
 	endpoint := fmt.Sprintf("%s%d/users/", teamsAPIEndpoint, id)
-	data["associate"] = true
-	mandatoryFields = []string{"id", "associate"}
-	validate, status := ValidateParams(data, mandatoryFields)
+
+	payloadData := withField(data, fieldAssociate)
+	validate, status := ValidateParams(payloadData, []string{fieldID, fieldAssociate})
 	if !status {
 		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return err
 	}
 
-	payload, err := json.Marshal(data)
+	payload, err := json.Marshal(payloadData)
 	if err != nil {
 		return err
 	}
@@ -152,15 +177,15 @@ func (t *TeamService) AddTeamUser(id int, data map[string]interface{}) error {
 // RemoveTeamUser will remove the user from destination team without deleting the user
 func (t *TeamService) RemoveTeamUser(id int, data map[string]interface{}) error {
 	endpoint := fmt.Sprintf("%s%d/users/", teamsAPIEndpoint, id)
-	data["disassociate"] = true
-	mandatoryFields = []string{"id", "disassociate"}
-	validate, status := ValidateParams(data, mandatoryFields)
+
+	payloadData := withField(data, fieldDisassociate)
+	validate, status := ValidateParams(payloadData, []string{fieldID, fieldDisassociate})
 	if !status {
 		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return err
 	}
 
-	payload, err := json.Marshal(data)
+	payload, err := json.Marshal(payloadData)
 	if err != nil {
 		return err
 	}
@@ -194,11 +219,11 @@ func (t *TeamService) GetTeamByID(id int, params map[string]string) (*Team, erro
 
 // CreateTeam creates an awx team.
 func (t *TeamService) CreateTeam(data map[string]interface{}, params map[string]string) (*Team, error) {
-	mandatoryFields = []string{"name", "organization"}
+	mandatoryFields := []string{fieldName, fieldOrganization}
 	validate, status := ValidateParams(data, mandatoryFields)
 
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
 
@@ -207,8 +232,6 @@ func (t *TeamService) CreateTeam(data map[string]interface{}, params map[string]
 	if err != nil {
 		return nil, err
 	}
-
-	// Add check if team exists and return proper error
 
 	resp, err := t.client.Requester.PostJSON(teamsAPIEndpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
@@ -222,15 +245,14 @@ func (t *TeamService) CreateTeam(data map[string]interface{}, params map[string]
 	return result, nil
 }
 
-// UpdateTeam update an awx Team.
 func (t *TeamService) UpdateTeam(id int, data map[string]interface{}, params map[string]string) (*Team, error) {
 	result := new(Team)
-	endpoint := fmt.Sprintf("%s%d/", teamsAPIEndpoint, id)
+	endpoint := fmt.Sprintf("%s%d", teamsAPIEndpoint, id)
 	payload, err := json.Marshal(data)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := t.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := t.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}
@@ -250,7 +272,7 @@ func (t *TeamService) UpdateTeamRoleEntitlement(id int, data map[string]interfac
 		return nil, err
 	}
 
-	resp, err := t.client.Requester.PostJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := t.client.Requester.PostJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}
@@ -279,44 +301,19 @@ func (t *TeamService) DeleteTeam(id int) (*Team, error) {
 	return result, nil
 }
 
-// Must be replaced by a generic function
-// But upgrade to version go 1.18 before
+// getAllTeamUsersPages follows the pagination of the team users endpoint.
 func (t *TeamService) getAllTeamUsersPages(firstURL string, params map[string]string) ([]*User, error) {
-	results := make([]*User, 0)
-	nextURL := firstURL
-	for {
-		nextURLParsed, err := url.Parse(nextURL)
+	return paginate(firstURL, params, func(path string, query map[string]string) ([]*User, interface{}, error) {
+		page := new(ListTeamUsersResponse)
+		resp, err := t.client.Requester.GetJSON(path, page, query)
 		if err != nil {
-			return nil, err
-		}
-
-		nextURLQueryParams := make(map[string]string)
-		for paramName, paramValues := range nextURLParsed.Query() {
-			if len(paramValues) > 0 {
-				nextURLQueryParams[paramName] = paramValues[0]
-			}
-		}
-
-		for paramName, paramValue := range params {
-			nextURLQueryParams[paramName] = paramValue
-		}
-
-		result := new(ListTeamUsersResponse)
-		resp, err := t.client.Requester.GetJSON(nextURLParsed.Path, result, nextURLQueryParams)
-		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		if err := CheckResponse(resp); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
-		results = append(results, result.Results...)
-
-		if result.Next == nil || result.Next.(string) == "" {
-			break
-		}
-		nextURL = result.Next.(string)
-	}
-	return results, nil
+		return page.Results, page.Next, nil
+	})
 }

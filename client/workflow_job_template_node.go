@@ -54,10 +54,10 @@ func (jt *WorkflowJobTemplateNodeService) ListWorkflowJobTemplateNodes(params ma
 // CreateWorkflowJobTemplateNode creates a job template node, without any pe exisiting nodes.
 func (jt *WorkflowJobTemplateNodeService) CreateWorkflowJobTemplateNode(data map[string]interface{}, params map[string]string) (*WorkflowJobTemplateNode, error) {
 	result := new(WorkflowJobTemplateNode)
-	mandatoryFields = []string{"workflow_job_template", "unified_job_template", "identifier"}
+	mandatoryFields := []string{"workflow_job_template", fieldUnifiedJobTemplate, "identifier"}
 	validate, status := ValidateParams(data, mandatoryFields)
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
 	payload, err := json.Marshal(data)

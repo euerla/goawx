@@ -52,11 +52,11 @@ func (g *GroupService) ListGroups(params map[string]string) ([]*Group, *ListGrou
 
 // CreateGroup creates an awx Group.
 func (g *GroupService) CreateGroup(data map[string]interface{}, params map[string]string) (*Group, error) {
-	mandatoryFields = []string{"name", "inventory"}
+	mandatoryFields := []string{fieldName, fieldInventory}
 	validate, status := ValidateParams(data, mandatoryFields)
 
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
 
@@ -65,8 +65,6 @@ func (g *GroupService) CreateGroup(data map[string]interface{}, params map[strin
 	if err != nil {
 		return nil, err
 	}
-
-	// Add check if Group exists and return proper error
 
 	resp, err := g.client.Requester.PostJSON(groupsAPIEndpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
@@ -88,7 +86,7 @@ func (g *GroupService) UpdateGroup(id int, data map[string]interface{}, params m
 	if err != nil {
 		return nil, err
 	}
-	resp, err := g.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := g.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}

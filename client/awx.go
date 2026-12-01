@@ -19,9 +19,6 @@ func (e *AWXError) Error() string {
 	return e.Message
 }
 
-// This variable is mandatory and to be populated for creating services API
-var mandatoryFields []string
-
 // AWX represents awx api endpoints with services, and using
 // client to communicate with awx server.
 type AWX struct {
@@ -123,6 +120,53 @@ func ValidateParams(data map[string]interface{}, mandatoryFields []string) (notf
 	return notfound, status
 }
 
+// withField returns a copy of data with key set to true.
+//
+// Associate and disassociate calls add a marker field to the payload. They must
+// not modify the caller's map: it is often reused for a later, different
+// request and would then carry a stale marker.
+func withField(data map[string]interface{}, key string) map[string]interface{} {
+	merged := make(map[string]interface{}, len(data)+1)
+	for k, v := range data {
+		merged[k] = v
+	}
+	merged[key] = true
+
+	return merged
+}
+
+// allPagesRequested reports whether the caller asked for every result page. A
+// nil request means "first page only".
+func allPagesRequested(p *PaginationRequest) bool {
+	return p != nil && p.AllPages != nil && *p.AllPages
+}
+
+// paginate follows the AWX pagination links starting at firstPath and returns
+// all accumulated entries. fetch returns the entries of a single page together
+// with the `next` link reported by that page.
+func paginate[T any](
+	firstPath string,
+	params map[string]string,
+	fetch func(path string, params map[string]string) ([]T, interface{}, error),
+) ([]T, error) {
+	results := make([]T, 0)
+
+	path, query := firstPath, params
+	for {
+		entries, next, err := fetch(path, query)
+		if err != nil {
+			return nil, err
+		}
+		results = append(results, entries...)
+
+		nextPath, nextQuery, ok := nextPageFrom(next)
+		if !ok {
+			return results, nil
+		}
+		path, query = nextPath, nextQuery
+	}
+}
+
 // NewAWX news an awx handler with basic auth support, you could customize the http
 // transport by passing custom client.
 func NewAWX(baseURL, userName, passwd string, client *http.Client) (*AWX, error) {
@@ -170,126 +214,78 @@ func NewAWXToken(baseURL, token string, client *http.Client) (*AWX, error) {
 	return newAWX, nil
 }
 
+// newAWXNews the AWX handler and wires all services to the given client.
 func newAWX(c *Client) *AWX {
-	return &AWX{
-		client: c,
+	awx := &AWX{client: c}
 
-		ApplicationService: &ApplicationService{
-			client: c,
-		},
-		ExecutionEnvironmentsService: &ExecutionEnvironmentsService{
-			client: c,
-		},
-		PingService: &PingService{
-			client: c,
-		},
-		InventoriesService: &InventoriesService{
-			client: c,
-		},
-		JobService: &JobService{
-			client: c,
-		},
-		WorkflowJobService: &WorkflowJobService{
-			client: c,
-		},
-		JobTemplateService: &JobTemplateService{
-			client: c,
-		},
-		JobTemplateNotificationTemplatesService: &JobTemplateNotificationTemplatesService{
-			client: c,
-		},
-		ProjectService: &ProjectService{
-			client: c,
-		},
-		ProjectUpdatesService: &ProjectUpdatesService{
-			client: c,
-		},
-		UserService: &UserService{
-			client: c,
-		},
-		GroupService: &GroupService{
-			client: c,
-		},
-		HostService: &HostService{
-			client: c,
-		},
-		CredentialsService: &CredentialsService{
-			client: c,
-		},
-		CredentialTypeService: &CredentialTypeService{
-			client: c,
-		},
-		CredentialInputSourceService: &CredentialInputSourceService{
-			client: c,
-		},
-		InventorySourcesService: &InventorySourcesService{
-			client: c,
-		},
-		InventorySourcesSchedulesService: &InventorySourcesSchedulesService{
-			client: c,
-		},
-		InventoryGroupService: &InventoryGroupService{
-			client: c,
-		},
-		InstanceGroupsService: &InstanceGroupsService{
-			client: c,
-		},
-		NotificationTemplatesService: &NotificationTemplatesService{
-			client: c,
-		},
-		OrganizationsService: &OrganizationsService{
-			client: c,
-		},
-		ScheduleService: &SchedulesService{
-			client: c,
-		},
-		SettingService: &SettingService{
-			client: c,
-		},
-		TeamService: &TeamService{
-			client: c,
-		},
-		WorkflowJobTemplateScheduleService: &WorkflowJobTemplateScheduleService{
-			client: c,
-		},
-		WorkflowJobTemplateService: &WorkflowJobTemplateService{
-			client: c,
-		},
-		WorkflowJobTemplateNodeService: &WorkflowJobTemplateNodeService{
-			client: c,
-		},
-		WorkflowJobTemplateNodeSuccessService: &WorkflowJobTemplateNodeStepService{
-			endpoint: fmt.Sprintf("%s%s", workflowJobTemplateNodeAPIEndpoint, "%d/success_nodes/"),
-			client:   c,
-		},
-		WorkflowJobTemplateNodeFailureService: &WorkflowJobTemplateNodeStepService{
-			endpoint: fmt.Sprintf("%s%s", workflowJobTemplateNodeAPIEndpoint, "%d/failure_nodes/"),
-			client:   c,
-		},
-		WorkflowJobTemplateNodeAlwaysService: &WorkflowJobTemplateNodeStepService{
-			endpoint: fmt.Sprintf("%s%s", workflowJobTemplateNodeAPIEndpoint, "%d/always_nodes/"),
-			client:   c,
-		},
-		WorkflowJobTemplateNotificationTemplatesService: &WorkflowJobTemplateNotificationTemplatesService{
-			client: c,
-		},
-		WorkflowJobNodeService: &WorkflowJobNodeService{
-			client: c,
-		},
-		InventoryUpdatesService: &InventoryUpdatesService{
-			client: c,
-		},
-		SystemJobsService: &SystemJobsService{
-			client: c,
-		},
-		WorkflowApprovalsService: &WorkflowApprovalsService{
-			client: c,
-		},
-		LabelService: &LabelService{
-			client: c,
-		},
-		InstancesService: &InstancesService{
-			client: c,
-		},
+	awx.initAccessServices(c)
+	awx.initInventoryServices(c)
+	awx.initAutomationServices(c)
+	awx.initWorkflowServices(c)
+
+	return awx
+}
+
+// initAccessServices wires the services for users, teams, organizations,
+// credentials and settings.
+func (a *AWX) initAccessServices(c *Client) {
+	a.ApplicationService = &ApplicationService{client: c}
+	a.UserService = &UserService{client: c}
+	a.TeamService = &TeamService{client: c}
+	a.OrganizationsService = &OrganizationsService{client: c}
+	a.CredentialsService = &CredentialsService{client: c}
+	a.CredentialTypeService = &CredentialTypeService{client: c}
+	a.CredentialInputSourceService = &CredentialInputSourceService{client: c}
+	a.SettingService = &SettingService{client: c}
+	a.PingService = &PingService{client: c}
+}
+
+// initInventoryServices wires the services for inventories, hosts and runtimes.
+func (a *AWX) initInventoryServices(c *Client) {
+	a.InventoriesService = &InventoriesService{client: c}
+	a.InventorySourcesService = &InventorySourcesService{client: c}
+	a.InventorySourcesSchedulesService = &InventorySourcesSchedulesService{client: c}
+	a.InventoryGroupService = &InventoryGroupService{client: c}
+	a.GroupService = &GroupService{client: c}
+	a.HostService = &HostService{client: c}
+	a.InstanceGroupsService = &InstanceGroupsService{client: c}
+	a.ExecutionEnvironmentsService = &ExecutionEnvironmentsService{client: c}
+	a.InstancesService = &InstancesService{client: c}
+	a.LabelService = &LabelService{client: c}
+}
+
+// initAutomationServices wires the services for projects and jobs.
+func (a *AWX) initAutomationServices(c *Client) {
+	a.ProjectService = &ProjectService{client: c}
+	a.ProjectUpdatesService = &ProjectUpdatesService{client: c}
+	a.JobService = &JobService{client: c}
+	a.JobTemplateService = &JobTemplateService{client: c}
+	a.JobTemplateNotificationTemplatesService = &JobTemplateNotificationTemplatesService{client: c}
+	a.InventoryUpdatesService = &InventoryUpdatesService{client: c}
+	a.SystemJobsService = &SystemJobsService{client: c}
+	a.WorkflowApprovalsService = &WorkflowApprovalsService{client: c}
+	a.ScheduleService = &SchedulesService{client: c}
+	a.NotificationTemplatesService = &NotificationTemplatesService{client: c}
+}
+
+// initWorkflowServices wires the services for workflow templates, nodes and jobs.
+func (a *AWX) initWorkflowServices(c *Client) {
+	a.WorkflowJobService = &WorkflowJobService{client: c}
+	a.WorkflowJobTemplateService = &WorkflowJobTemplateService{client: c}
+	a.WorkflowJobTemplateScheduleService = &WorkflowJobTemplateScheduleService{client: c}
+	a.WorkflowJobTemplateNodeService = &WorkflowJobTemplateNodeService{client: c}
+	a.WorkflowJobTemplateNodeSuccessService = &WorkflowJobTemplateNodeStepService{
+		endpoint: fmt.Sprintf("%s%s", workflowJobTemplateNodeAPIEndpoint, "%d/success_nodes/"),
+		client:   c,
 	}
+	a.WorkflowJobTemplateNodeFailureService = &WorkflowJobTemplateNodeStepService{
+		endpoint: fmt.Sprintf("%s%s", workflowJobTemplateNodeAPIEndpoint, "%d/failure_nodes/"),
+		client:   c,
+	}
+	a.WorkflowJobTemplateNodeAlwaysService = &WorkflowJobTemplateNodeStepService{
+		endpoint: fmt.Sprintf("%s%s", workflowJobTemplateNodeAPIEndpoint, "%d/always_nodes/"),
+		client:   c,
+	}
+	a.WorkflowJobTemplateNotificationTemplatesService = &WorkflowJobTemplateNotificationTemplatesService{client: c}
+	a.WorkflowJobNodeService = &WorkflowJobNodeService{client: c}
 }

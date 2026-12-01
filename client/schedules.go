@@ -51,7 +51,7 @@ func (s *SchedulesService) GetByID(id int, params map[string]string) (*Schedule,
 
 // Create creates an awx schedule.
 func (s *SchedulesService) Create(data map[string]interface{}, params map[string]string) (*Schedule, error) {
-	mandatoryFields = []string{"name", "rrule", "unified_job_template"}
+	mandatoryFields := []string{fieldName, fieldRrule, fieldUnifiedJobTemplate}
 	validate, status := ValidateParams(data, mandatoryFields)
 	if !status {
 		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
@@ -84,7 +84,7 @@ func (s *SchedulesService) Update(id int, data map[string]interface{}, params ma
 	if err != nil {
 		return nil, err
 	}
-	resp, err := s.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := s.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}

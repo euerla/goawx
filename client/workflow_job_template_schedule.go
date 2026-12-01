@@ -32,7 +32,7 @@ func (jt *WorkflowJobTemplateScheduleService) ListWorkflowJobTemplateSchedules(i
 
 // CreateWorkflowJobTemplateSchedule will create a schedule for an existing workflow_job_template
 func (jt *WorkflowJobTemplateScheduleService) CreateWorkflowJobTemplateSchedule(id int, data map[string]interface{}, params map[string]string) (*Schedule, error) {
-	mandatoryFields = []string{"name", "rrule"}
+	mandatoryFields := []string{fieldName, fieldRrule}
 	validate, status := ValidateParams(data, mandatoryFields)
 	if !status {
 		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)

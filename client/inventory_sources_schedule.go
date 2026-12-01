@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"log"
 )
 
 const inventorySourcesSchedulesAPIEndpoint = "/api/v2/inventory_sources/%d/schedules/"
@@ -33,7 +32,7 @@ func (is *InventorySourcesSchedulesService) ListInventorySourcesSchedules(id int
 
 // CreateInventorySourcesSchedule will create a schedule for an existing inventory_source
 func (is *InventorySourcesSchedulesService) CreateInventorySourcesSchedule(id int, data map[string]interface{}, params map[string]string) (*Schedule, error) {
-	mandatoryFields = []string{"name", "rrule"}
+	mandatoryFields := []string{fieldName, fieldRrule}
 	validate, status := ValidateParams(data, mandatoryFields)
 	if !status {
 		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
@@ -50,9 +49,6 @@ func (is *InventorySourcesSchedulesService) CreateInventorySourcesSchedule(id in
 		fmt.Sprintf(inventorySourcesSchedulesAPIEndpoint, id),
 		bytes.NewReader(payload), result, params,
 	)
-
-	log.Println("OK")
-
 	if err != nil {
 		return nil, err
 	}

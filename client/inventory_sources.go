@@ -52,11 +52,11 @@ func (i *InventorySourcesService) ListInventorySources(params map[string]string)
 
 // CreateInventorySource creates an awx InventorySource.
 func (i *InventorySourcesService) CreateInventorySource(data map[string]interface{}, params map[string]string) (*InventorySource, error) {
-	mandatoryFields = []string{"name", "inventory"}
+	mandatoryFields := []string{fieldName, fieldInventory}
 	validate, status := ValidateParams(data, mandatoryFields)
 
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
 
@@ -65,8 +65,6 @@ func (i *InventorySourcesService) CreateInventorySource(data map[string]interfac
 	if err != nil {
 		return nil, err
 	}
-
-	// Add check if InventorySource exists and return proper error
 
 	resp, err := i.client.Requester.PostJSON(inventorySourcesAPIEndpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
@@ -88,7 +86,7 @@ func (i *InventorySourcesService) UpdateInventorySource(id int, data map[string]
 	if err != nil {
 		return nil, err
 	}
-	resp, err := i.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := i.client.Requester.PatchJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +102,7 @@ func (i *InventorySourcesService) UpdateInventorySource(id int, data map[string]
 func (i *InventorySourcesService) GetInventorySource(id int, params map[string]string) (*InventorySource, error) {
 	endpoint := fmt.Sprintf("%s%d", inventorySourcesAPIEndpoint, id)
 	result := new(InventorySource)
-	resp, err := i.client.Requester.GetJSON(endpoint, result, map[string]string{})
+	resp, err := i.client.Requester.GetJSON(endpoint, result, params)
 	if err != nil {
 		return nil, err
 	}

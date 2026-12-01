@@ -41,8 +41,7 @@ func (c *ApplicationService) GetApplicationByID(id int, params map[string]string
 		return nil, err
 	}
 
-	err = CheckResponse(resp)
-	if err != nil {
+	if err := CheckResponse(resp); err != nil {
 		return nil, err
 	}
 
@@ -51,11 +50,11 @@ func (c *ApplicationService) GetApplicationByID(id int, params map[string]string
 
 // CreateApplication creates an awx authentication application.
 func (c *ApplicationService) CreateApplication(data map[string]interface{}, params map[string]string) (*Application, error) {
-	mandatoryFields = []string{"name", "client_type", "authorization_grant_type", "organization"}
+	mandatoryFields := []string{fieldName, "client_type", "authorization_grant_type", fieldOrganization}
 	validate, status := ValidateParams(data, mandatoryFields)
 
 	if !status {
-		err := fmt.Errorf("Mandatory input arguments are absent: %s", validate)
+		err := fmt.Errorf("mandatory input arguments are absent: %s", validate)
 		return nil, err
 	}
 
@@ -64,8 +63,6 @@ func (c *ApplicationService) CreateApplication(data map[string]interface{}, para
 	if err != nil {
 		return nil, err
 	}
-
-	// Add check if Application exists and return proper error
 
 	resp, err := c.client.Requester.PostJSON(applicationAPIEndpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
@@ -79,7 +76,7 @@ func (c *ApplicationService) CreateApplication(data map[string]interface{}, para
 	return result, nil
 }
 
-// UpdateUser update an awx application.
+// UpdateApplication updates an awx application.
 func (c *ApplicationService) UpdateApplication(id int, data map[string]interface{}, params map[string]string) (*Application, error) {
 	result := new(Application)
 	endpoint := fmt.Sprintf("%s%d", applicationAPIEndpoint, id)
@@ -88,7 +85,7 @@ func (c *ApplicationService) UpdateApplication(id int, data map[string]interface
 		return nil, err
 	}
 
-	resp, err := c.client.Requester.PutJSON(endpoint, bytes.NewReader(payload), result, nil)
+	resp, err := c.client.Requester.PutJSON(endpoint, bytes.NewReader(payload), result, params)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +97,7 @@ func (c *ApplicationService) UpdateApplication(id int, data map[string]interface
 	return result, nil
 }
 
-// DeleteUser delete an awx application.
+// DeleteApplication deletes an awx application.
 func (c *ApplicationService) DeleteApplication(id int) (*Application, error) {
 	result := new(Application)
 	endpoint := fmt.Sprintf("%s%d", applicationAPIEndpoint, id)

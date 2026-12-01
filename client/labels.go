@@ -44,50 +44,19 @@ func (l *LabelService) ListLabels(params map[string]string) ([]*Label, *ListLabe
 
 // ListAllLabels returns all labels of the awx instance, following the pagination.
 func (l *LabelService) ListAllLabels(params map[string]string) ([]*Label, error) {
-	results := make([]*Label, 0)
-
-	nextURL := labelsAPIEndpoint
-	nextParams := params
-
-	for {
-		nextURLParsed, err := url.Parse(nextURL)
+	return paginate(labelsAPIEndpoint, params, func(path string, query map[string]string) ([]*Label, interface{}, error) {
+		page := new(ListLabelsResponse)
+		resp, err := l.client.Requester.GetJSON(path, page, query)
 		if err != nil {
-			return nil, err
-		}
-
-		nextURLQueryParams := make(map[string]string)
-		for paramName, paramValues := range nextURLParsed.Query() {
-			if len(paramValues) > 0 {
-				nextURLQueryParams[paramName] = paramValues[0]
-			}
-		}
-
-		for paramName, paramValue := range nextParams {
-			nextURLQueryParams[paramName] = paramValue
-		}
-
-		result := new(ListLabelsResponse)
-		resp, err := l.client.Requester.GetJSON(nextURLParsed.Path, result, nextURLQueryParams)
-		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		if err := CheckResponse(resp); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
-		results = append(results, result.Results...)
-
-		next, ok := result.Next.(string)
-		if !ok || next == "" {
-			break
-		}
-
-		nextURL = next
-		nextParams = nil
-	}
-
-	return results, nil
+		return page.Results, page.Next, nil
+	})
 }
 
 // GetLabelByID shows the details of an awx label.
@@ -107,9 +76,8 @@ func (l *LabelService) GetLabelByID(id int, params map[string]string) (*Label, e
 }
 
 // CreateLabel creates an awx label. `name` is mandatory, `organization` is optional.
-// Bewusst ohne das globale `mandatoryFields` - das ist nicht thread-safe.
 func (l *LabelService) CreateLabel(data map[string]interface{}, params map[string]string) (*Label, error) {
-	validate, status := ValidateParams(data, []string{"name"})
+	validate, status := ValidateParams(data, []string{fieldName})
 	if !status {
 		return nil, fmt.Errorf("mandatory input arguments are absent: %s", validate)
 	}
@@ -167,9 +135,9 @@ func (l *LabelService) DeleteLabel(id int) error {
 
 // FindLabelByName finds a label by name, optionally scoped to an organization if organizationID is positive.
 func (l *LabelService) FindLabelByName(name string, organizationID int) (*Label, error) {
-	params := map[string]string{"name": name}
+	params := map[string]string{fieldName: name}
 	if organizationID > 0 {
-		params["organization"] = strconv.Itoa(organizationID)
+		params[fieldOrganization] = strconv.Itoa(organizationID)
 	}
 
 	labels, _, err := l.ListLabels(params)
@@ -205,9 +173,9 @@ func (l *LabelService) GetOrCreateLabel(name string, organizationID int) (*Label
 		return label, nil
 	}
 
-	data := map[string]interface{}{"name": name}
+	data := map[string]interface{}{fieldName: name}
 	if organizationID > 0 {
-		data["organization"] = organizationID
+		data[fieldOrganization] = organizationID
 	}
 
 	label, err = l.CreateLabel(data, nil)
