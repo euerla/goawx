@@ -2,10 +2,8 @@ package awx
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"io/ioutil"
 	"net/http"
 	"net/url"
 	"strings"
@@ -71,6 +69,16 @@ type Requester struct {
 
 // Do do the actual http request.
 func (r *Requester) Do(ar *APIRequest, responseStruct interface{}, options ...interface{}) (*http.Response, error) {
+	if ar == nil {
+		return nil, fmt.Errorf("request is nil")
+	}
+	if r.Authenticator == nil {
+		return nil, fmt.Errorf("no authenticator configured")
+	}
+	if r.Client == nil {
+		r.Client = http.DefaultClient
+	}
+
 	if !strings.HasSuffix(ar.Endpoint, "/") && ar.Method != "POST" {
 		ar.Endpoint += "/"
 	}
@@ -109,18 +117,10 @@ func (r *Requester) Do(ar *APIRequest, responseStruct interface{}, options ...in
 		return nil, err
 	}
 
-	if response.StatusCode == 400 { // Bad Request
-		var errorString string
-
-		errorList := map[string][]string{}
-		json.NewDecoder(response.Body).Decode(&errorList)
-
-		errorString = "Errors:"
-		for k, v := range errorList {
-			errorString = fmt.Sprintf("%s\n- %s: %+v", errorString, k, v)
-		}
-
-		return response, errors.New(errorString)
+	// Non-2xx responses are returned undecoded: CheckResponse needs an unread
+	// body to report what the server actually sent.
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return response, nil
 	}
 
 	switch responseStruct.(type) {
@@ -135,7 +135,7 @@ func (r *Requester) Do(ar *APIRequest, responseStruct interface{}, options ...in
 func (r *Requester) ReadRawResponse(response *http.Response, responseStruct interface{}) (*http.Response, error) {
 	defer response.Body.Close()
 
-	content, err := ioutil.ReadAll(response.Body)
+	content, err := io.ReadAll(response.Body)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +152,21 @@ func (r *Requester) ReadRawResponse(response *http.Response, responseStruct inte
 func (r *Requester) ReadJSONResponse(response *http.Response, responseStruct interface{}) (*http.Response, error) {
 	defer response.Body.Close()
 
-	json.NewDecoder(response.Body).Decode(responseStruct)
+	// A nil target means the caller is not interested in the payload, e.g. a
+	// DELETE request. Decoding into nil would fail with "json: Unmarshal(nil)".
+	if responseStruct == nil {
+		return response, nil
+	}
+
+	// Empty bodies are valid, e.g. for 204 No Content responses.
+	if response.StatusCode == http.StatusNoContent {
+		return response, nil
+	}
+
+	if err := json.NewDecoder(response.Body).Decode(responseStruct); err != nil && err != io.EOF {
+		return response, fmt.Errorf("could not decode response body: %w", err)
+	}
+
 	return response, nil
 }
 

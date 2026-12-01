@@ -86,15 +86,21 @@ func CheckResponse(resp *http.Response) error {
 	bodyStr := ""
 	if resp.Body != nil {
 		bodyBytes, err := io.ReadAll(resp.Body)
+		// The original body is tied to the underlying connection and must be
+		// closed, otherwise the connection never returns to the pool.
+		_ = resp.Body.Close()
 		if err == nil {
 			bodyStr = strings.TrimSpace(string(bodyBytes))
-			// Reset the body if it's still needed elsewhere
+			// Restore a fresh reader so callers can still inspect the payload.
 			resp.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
 		}
 	}
 
 	// A clean error message without headers or cookie information
-	msg := fmt.Sprintf("AWX API responded with HTTP %d (%s): %s", resp.StatusCode, resp.Status, bodyStr)
+	msg := fmt.Sprintf("AWX API responded with HTTP %d (%s)", resp.StatusCode, resp.Status)
+	if bodyStr != "" {
+		msg = fmt.Sprintf("%s: %s", msg, bodyStr)
+	}
 
 	return &AWXError{
 		StatusCode: resp.StatusCode,
