@@ -300,3 +300,25 @@ func TestJobTemplateWebhookFields(t *testing.T) {
 		t.Error("PreventInstanceGroupFallback = false, want true")
 	}
 }
+
+func TestJobLaunchElapsedFloat(t *testing.T) {
+	var launch JobLaunch
+	if err := json.Unmarshal([]byte(`{"job":55932,"id":55932,"elapsed":0.0}`), &launch); err != nil {
+		t.Fatalf("unmarshal JobLaunch: %v", err)
+	}
+
+	if launch.Elapsed != 0.0 {
+		t.Errorf("Elapsed = %v, want 0.0", launch.Elapsed)
+	}
+}
+
+func TestJobLaunchElapsedDecimal(t *testing.T) {
+	var launch JobLaunch
+	if err := json.Unmarshal([]byte(`{"job":55932,"id":55932,"elapsed":12.345}`), &launch); err != nil {
+		t.Fatalf("unmarshal JobLaunch: %v", err)
+	}
+
+	if launch.Elapsed != 12.345 {
+		t.Errorf("Elapsed = %v, want 12.345", launch.Elapsed)
+	}
+}

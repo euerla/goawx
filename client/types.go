@@ -494,7 +494,7 @@ type JobTemplate struct {
 // JobLaunch represents the awx api job launch.
 type JobLaunch struct {
 	Job                     int                    `json:"job"`
-	IgnoredFields           map[string]string      `json:"ignored_fields"`
+	IgnoredFields           map[string]interface{} `json:"ignored_fields"`
 	ID                      int                    `json:"id"`
 	Type                    string                 `json:"type"`
 	URL                     string                 `json:"url"`
@@ -524,10 +524,10 @@ type JobLaunch struct {
 	Failed                  bool                   `json:"failed"`
 	Started                 interface{}            `json:"started"`
 	Finished                interface{}            `json:"finished"`
-	Elapsed                 int                    `json:"elapsed"`
+	Elapsed                 float64                `json:"elapsed"`
 	JobArgs                 string                 `json:"job_args"`
 	JobCwd                  string                 `json:"job_cwd"`
-	JobEnv                  map[string]string      `json:"job_env"`
+	JobEnv                  map[string]interface{} `json:"job_env"`
 	JobExplanation          string                 `json:"job_explanation"`
 	ExecutionNode           string                 `json:"execution_node"`
 	ResultTraceback         string                 `json:"result_traceback"`
@@ -548,7 +548,7 @@ type JobLaunch struct {
 	ScmRevision             string                 `json:"scm_revision"`
 	InstanceGroup           interface{}            `json:"instance_group"`
 	DiffMode                bool                   `json:"diff_mode"`
-	Credential              int                    `json:"credential"`
+	Credential              interface{}            `json:"credential"`
 	VaultCredential         interface{}            `json:"vault_credential"`
 }
 

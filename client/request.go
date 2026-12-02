@@ -258,7 +258,7 @@ func (r *Requester) ReadJSONResponse(response *http.Response, responseStruct int
 // bodyExcerpt limits the raw payload kept in an error so log lines stay
 // readable even for large AWX responses.
 func bodyExcerpt(body []byte) string {
-	const maxExcerpt = 512
+	const maxExcerpt = 20000
 	if len(body) <= maxExcerpt {
 		return string(body)
 	}
