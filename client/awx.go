@@ -170,7 +170,18 @@ func paginate[T any](
 // NewAWX news an awx handler with basic auth support, you could customize the http
 // transport by passing custom client.
 func NewAWX(baseURL, userName, passwd string, client *http.Client) (*AWX, error) {
-	r := &Requester{Base: baseURL, Authenticator: &BasicAuth{Username: userName, Password: passwd}, Client: client}
+	return NewAWXWithLogger(baseURL, userName, passwd, client, false, nil)
+}
+
+// NewAWXWithLogger creates an AWX handler with optional debug logging.
+func NewAWXWithLogger(baseURL, userName, passwd string, client *http.Client, debug bool, logger DebugLogger) (*AWX, error) {
+	r := &Requester{
+		Base:          baseURL,
+		Authenticator: &BasicAuth{Username: userName, Password: passwd},
+		Client:        client,
+		Debug:         debug,
+		Logger:        logger,
+	}
 	if r.Client == nil {
 		r.Client = http.DefaultClient
 	}
@@ -193,7 +204,18 @@ func NewAWX(baseURL, userName, passwd string, client *http.Client) (*AWX, error)
 
 // NewAWXToken creates an AWX handler with token support.
 func NewAWXToken(baseURL, token string, client *http.Client) (*AWX, error) {
-	r := &Requester{Base: baseURL, Authenticator: &TokenAuth{Token: token}, Client: client}
+	return NewAWXTokenWithLogger(baseURL, token, client, false, nil)
+}
+
+// NewAWXTokenWithLogger creates an AWX handler with token support and optional debug logging.
+func NewAWXTokenWithLogger(baseURL, token string, client *http.Client, debug bool, logger DebugLogger) (*AWX, error) {
+	r := &Requester{
+		Base:          baseURL,
+		Authenticator: &TokenAuth{Token: token},
+		Client:        client,
+		Debug:         debug,
+		Logger:        logger,
+	}
 	if r.Client == nil {
 		r.Client = http.DefaultClient
 	}

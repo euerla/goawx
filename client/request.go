@@ -56,6 +56,12 @@ func (ta *TokenAuth) addAuthenticationHeaders(r *http.Request) {
 	r.Header.Set("Authorization", fmt.Sprintf("Bearer %s", ta.Token))
 }
 
+// DebugLogger is the minimal logger interface used by Requester debug logging.
+type DebugLogger interface {
+	Debug(msg string, args ...any)
+	DebugPrintf(format string, v ...interface{})
+}
+
 // Requester implemented a base http client.
 // It supports do POST/GET via an human-readable way,
 // in other word, all data is in `application/json` format.
@@ -66,6 +72,8 @@ type Requester struct {
 	Base          string
 	Authenticator Authenticator
 	Client        *http.Client
+	Debug         bool
+	Logger        DebugLogger
 }
 
 // Do do the actual http request.
@@ -105,6 +113,8 @@ func (r *Requester) Do(ar *APIRequest, responseStruct interface{}, options ...in
 		}
 	}
 
+	requestBody := readAndRestoreRequestPayload(ar)
+
 	var req *http.Request
 	req, err = http.NewRequest(ar.Method, URL.String(), ar.Payload)
 	if err != nil {
@@ -117,14 +127,27 @@ func (r *Requester) Do(ar *APIRequest, responseStruct interface{}, options ...in
 		req.Header.Add(k, ar.Headers.Get(k))
 	}
 
+	r.debugLog("AWX request",
+		"method", req.Method,
+		"url", req.URL.String(),
+		"headers", sanitizeHeaders(req.Header),
+		"body", bodyExcerpt(bytes.TrimSpace(requestBody)),
+	)
+
 	response, err := client.Do(req)
 	if err != nil {
+		r.debugLog("AWX request failed",
+			"method", req.Method,
+			"url", req.URL.String(),
+			"error", err,
+		)
 		return nil, err
 	}
 
 	// Non-2xx responses are returned undecoded: CheckResponse needs an unread
 	// body to report what the server actually sent.
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		r.debugLogResponse(response)
 		return response, nil
 	}
 
@@ -144,6 +167,14 @@ func (r *Requester) ReadRawResponse(response *http.Response, responseStruct inte
 	if err != nil {
 		return nil, err
 	}
+
+	r.debugLog("AWX response",
+		"status", response.Status,
+		"statusCode", response.StatusCode,
+		"headers", sanitizeHeaders(response.Header),
+		"body", bodyExcerpt(bytes.TrimSpace(content)),
+	)
+
 	if str, ok := responseStruct.(*string); ok {
 		*str = string(content)
 	} else {
@@ -181,11 +212,13 @@ func (r *Requester) ReadJSONResponse(response *http.Response, responseStruct int
 	// A nil target means the caller is not interested in the payload, e.g. a
 	// DELETE request. Decoding into nil would fail with "json: Unmarshal(nil)".
 	if responseStruct == nil {
+		r.debugLogResponse(response)
 		return response, nil
 	}
 
 	// Empty bodies are valid, e.g. for 204 No Content responses.
 	if response.StatusCode == http.StatusNoContent {
+		r.debugLogResponse(response)
 		return response, nil
 	}
 
@@ -199,6 +232,14 @@ func (r *Requester) ReadJSONResponse(response *http.Response, responseStruct int
 	response.Body = io.NopCloser(bytes.NewReader(body))
 
 	trimmed := bytes.TrimSpace(body)
+
+	r.debugLog("AWX response",
+		"status", response.Status,
+		"statusCode", response.StatusCode,
+		"headers", sanitizeHeaders(response.Header),
+		"body", bodyExcerpt(trimmed),
+	)
+
 	if len(trimmed) == 0 {
 		return response, nil
 	}
@@ -277,4 +318,74 @@ func (r *Requester) Delete(endpoint string, responseStruct interface{}, querystr
 	ar := NewAPIRequest("DELETE", endpoint, nil)
 	ar.Suffix = ""
 	return r.Do(ar, responseStruct, querystring)
+}
+
+func (r *Requester) debugLog(msg string, args ...any) {
+	if !r.Debug || r.Logger == nil {
+		return
+	}
+
+	r.Logger.Debug(msg, args...)
+}
+
+func (r *Requester) debugLogResponse(response *http.Response) {
+	if !r.Debug || r.Logger == nil || response == nil {
+		return
+	}
+
+	body := []byte(nil)
+	if response.Body != nil {
+		var err error
+		body, err = io.ReadAll(response.Body)
+		if err == nil {
+			response.Body = io.NopCloser(bytes.NewReader(body))
+		}
+	}
+
+	r.debugLog("AWX response",
+		"status", response.Status,
+		"statusCode", response.StatusCode,
+		"headers", sanitizeHeaders(response.Header),
+		"body", bodyExcerpt(bytes.TrimSpace(body)),
+	)
+}
+
+func readAndRestoreRequestPayload(ar *APIRequest) []byte {
+	if ar == nil || ar.Payload == nil {
+		return nil
+	}
+
+	body, err := io.ReadAll(ar.Payload)
+	if err != nil {
+		return nil
+	}
+
+	ar.Payload = bytes.NewReader(body)
+
+	return body
+}
+
+func sanitizeHeaders(headers http.Header) map[string][]string {
+	sanitized := make(map[string][]string, len(headers))
+	for key, values := range headers {
+		if isSensitiveHeader(key) {
+			sanitized[key] = []string{"<redacted>"}
+			continue
+		}
+
+		copied := make([]string, len(values))
+		copy(copied, values)
+		sanitized[key] = copied
+	}
+
+	return sanitized
+}
+
+func isSensitiveHeader(key string) bool {
+	switch strings.ToLower(key) {
+	case "authorization", "proxy-authorization", "cookie", "set-cookie":
+		return true
+	default:
+		return false
+	}
 }
