@@ -1,6 +1,7 @@
 package awx
 
 import (
+	"bytes"
 	"encoding/json"
 	"time"
 )
@@ -702,7 +703,7 @@ type EventRes struct {
 	End           string           `json:"end"`
 	AnsibleNoLog  bool             `json:"_ansible_no_log"`
 	Stdout        string           `json:"stdout"`
-	Cmd           string           `json:"cmd"`
+	Cmd           StringList       `json:"cmd"`
 	Start         string           `json:"start"`
 	Delta         string           `json:"delta"`
 	Stderr        string           `json:"stderr"`
@@ -1103,4 +1104,35 @@ type ExecutionEnvironment struct {
 	Managed       bool      `json:"managed"`
 	Credential    int       `json:"credential"`
 	Pull          string    `json:"pull"`
+}
+
+// StringList accepts either a single string or a list of strings on the wire.
+// AWX returns event_data.res.cmd as an array of arguments for modules such as
+// ansible.builtin.command, but other modules report a plain string. Decoding
+// into a plain string therefore fails with "cannot unmarshal array into Go
+// struct field ... of type string".
+type StringList []string
+
+// UnmarshalJSON implements json.Unmarshaler and accepts both wire forms.
+func (s *StringList) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		return nil
+	}
+
+	if trimmed[0] == '[' {
+		var list []string
+		if err := json.Unmarshal(trimmed, &list); err != nil {
+			return err
+		}
+		*s = list
+		return nil
+	}
+
+	var single string
+	if err := json.Unmarshal(trimmed, &single); err != nil {
+		return err
+	}
+	*s = []string{single}
+	return nil
 }

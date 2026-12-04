@@ -322,3 +322,16 @@ func TestJobLaunchElapsedDecimal(t *testing.T) {
 		t.Errorf("Elapsed = %v, want 12.345", launch.Elapsed)
 	}
 }
+
+func TestEventResCmdStringOrList(t *testing.T) {
+	for _, payload := range []string{
+		`{"cmd": ["a", "b"]}`,
+		`{"cmd": "plain"}`,
+		`{"cmd": null}`,
+	} {
+		var res EventRes
+		if err := json.Unmarshal([]byte(payload), &res); err != nil {
+			t.Fatalf("unmarshal %s: %v", payload, err)
+		}
+	}
+}
