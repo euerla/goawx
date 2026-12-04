@@ -59,6 +59,11 @@ type Related struct {
 	InstanceGroups               string `json:"instance_groups"`
 	Hosts                        string `json:"hosts"`
 	Job                          string `json:"job"`
+	WorkflowJob                  string `json:"workflow_job"`
+	SuccessNodes                 string `json:"success_nodes"`
+	FailureNodes                 string `json:"failure_nodes"`
+	AlwaysNodes                  string `json:"always_nodes"`
+	ConditionNodes               string `json:"condition_nodes"`
 	Host                         string `json:"host"`
 	Groups                       string `json:"groups"`
 	Copy                         string `json:"copy"`
@@ -143,6 +148,13 @@ type JobTemplateSummary struct {
 	Description string `json:"description"`
 }
 
+// WorkflowJobSummary represents the awx api workflow job summary fields.
+type WorkflowJobSummary struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
 // InstanceGroupSummary represents the awx api instance group summary fields.
 type InstanceGroupSummary struct {
 	ID          int    `json:"id"`
@@ -217,6 +229,7 @@ type Summary struct {
 	UserCapabilities            *UserCapabilities            `json:"user_capabilities"`
 	Project                     *Project                     `json:"project"`
 	Job                         *Job                         `json:"job"`
+	WorkflowJob                 *WorkflowJobSummary          `json:"workflow_job"`
 	LastJob                     map[string]interface{}       `json:"last_job"`
 	CurrentJob                  map[string]interface{}       `json:"current_job"`
 	LastUpdate                  map[string]interface{}       `json:"last_update"`
@@ -1066,6 +1079,7 @@ type WorkflowJobNode struct {
 	AllParentsMustConverge  bool            `json:"all_parents_must_converge"`
 	Identifier              string          `json:"identifier"`
 	DoNotRun                bool            `json:"do_not_run"`
+	PriorRunSucceeded       bool            `json:"prior_run_succeeded"`
 	Job                     int             `json:"job"`
 }
 
